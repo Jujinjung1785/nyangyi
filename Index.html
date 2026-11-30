@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>NYANG EV · 고양이 전기차 시뮬레이터</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Segoe UI",sans-serif;user-select:none;-webkit-user-select:none}
+  canvas#gl{display:block}
+  .glass{background:linear-gradient(180deg,rgba(22,26,34,.78),rgba(10,12,18,.86));
+    border:1px solid rgba(255,255,255,.09);box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3)}
+  #dash{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(820px,96vw);
+    border-radius:26px;padding:14px 20px;display:grid;grid-template-columns:auto 1fr auto auto;gap:22px;align-items:center}
+  .gauge{position:relative;width:118px;height:118px}
+  .gauge svg{position:absolute;inset:0;transform:rotate(135deg)}
+  .gauge .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .num b{font-size:38px;font-weight:650;letter-spacing:-1px;line-height:1}
+  .gauge .num small{font-size:11px;opacity:.55;margin-top:2px}
+  .gear{display:flex;gap:9px;font-size:13px;margin-top:6px}
+  .gear span{opacity:.28;font-weight:600}.gear span.on{opacity:1;color:#6ff3d6}
+  .mid{display:flex;flex-direction:column;gap:10px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .bat{display:flex;align-items:center;gap:10px;font-size:12.5px;opacity:.9}
+  .bat .bar{flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+  .bat .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3fd9b8,#8affe6);border-radius:6px}
+  button{font:inherit;font-size:13px;color:#e9eef5;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+    border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap;transition:.15s}
+  button:hover{background:rgba(255,255,255,.13)}
+  button.on{background:#6ff3d6;color:#062a22;border-color:#6ff3d6;font-weight:650}
+  .colors{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:11px;opacity:.95}
+  .sw{display:grid;grid-template-columns:repeat(3,22px);gap:7px}
+  .sw div{width:22px;height:22px;border-radius:50%;cursor:pointer;box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),0 0 0 2px rgba(255,255,255,.15)}
+  .sw div.on{box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),0 0 0 2px #6ff3d6}
+  #map{width:112px;height:112px;border-radius:18px;background:rgba(0,0,0,.35)}
+  #top{position:absolute;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+  #brand{font-size:17px;font-weight:700;letter-spacing:3px;text-shadow:0 2px 14px rgba(0,0,0,.5)}
+  #brand span{color:#6ff3d6}
+  #help{border-radius:16px;padding:10px 14px;font-size:12px;line-height:1.7;opacity:.92}
+  #toast{position:absolute;top:70px;left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:.3s}
+  /* ---- 스마트폰 터치 조작 ---- */
+  #touch{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;align-items:flex-end;
+    padding:0 max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));pointer-events:none}
+  #touch>*{pointer-events:auto;touch-action:none}
+  #steer{position:relative;width:170px;height:170px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.06) 0 55%,rgba(255,255,255,.12) 56% 58%,rgba(15,18,24,.45) 59%);
+    border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  #steer::before,#steer::after{content:'◀';position:absolute;top:50%;left:14px;transform:translateY(-50%);font-size:18px;opacity:.45}
+  #steer::after{content:'▶';left:auto;right:14px}
+  #knob{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#9ffbe6,#3fd9b8 60%,#22a58a);box-shadow:0 6px 20px rgba(0,0,0,.4);
+    display:flex;align-items:center;justify-content:center;font-size:26px;transition:transform .12s}
+  #knob.drag{transition:none}
+  #pedals{display:flex;gap:14px;align-items:flex-end}
+  .pedal{width:84px;border-radius:20px;border:1px solid rgba(255,255,255,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:4px;font-size:13px;font-weight:650;color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform .08s,filter .08s}
+  .pedal b{font-size:26px}
+  #brake{height:110px;background:linear-gradient(180deg,rgba(255,90,110,.55),rgba(120,20,40,.6))}
+  #gas{height:150px;background:linear-gradient(180deg,rgba(111,243,214,.6),rgba(20,110,90,.65))}
+  .pedal.down{transform:scale(.93);filter:brightness(1.35)}
+  body.touch{touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none}
+  body.touch #touch{display:flex}
+  body.touch #help{display:none}
+  body.touch #dash{top:max(10px,env(safe-area-inset-top));bottom:auto;width:auto;max-width:96vw;padding:8px 12px;gap:12px;border-radius:20px;grid-template-columns:auto auto}
+  body.touch .gauge{width:74px;height:74px}
+  body.touch .gauge .num b{font-size:24px}
+  body.touch .gauge .num small{font-size:9px}
+  body.touch .gear{font-size:11px;margin-top:2px}
+  body.touch .colors,body.touch #map{display:none}
+  body.touch .mid{gap:6px}
+  body.touch button{padding:7px 11px;font-size:12px}
+  body.touch #top{display:none}
+  body.touch #toast{top:auto;bottom:200px}
+  @media (orientation:portrait){
+    body.touch #dash{left:10px;right:10px;transform:none;max-width:none;grid-template-columns:auto 1fr}
+    body.touch #steer{width:150px;height:150px}
+    body.touch .pedal{width:74px}
+  }
+  @media (max-width:640px){#dash{grid-template-columns:auto 1fr;gap:12px}.colors,#map{display:none}.gauge{width:96px;height:96px}.gauge .num b{font-size:30px}}
+  #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0e14;font-size:15px;letter-spacing:2px;transition:opacity .6s}
+</style>
+</head>
+<body>
+<div id="loading">🐾 NYANG EV 준비 중…</div>
+
+<div id="top">
+  <div id="brand">NYANG <span>EV</span></div>
+  <div id="help" class="glass">W/↑ 가속 · S/↓ 브레이크·후진 · A/D 핸들<br>C 카메라 · P 자율주행 · N 낮/밤</div>
+</div>
+<div id="toast" class="glass"></div>
+
+<div id="touch">
+  <div id="steer"><div id="knob">🐾</div></div>
+  <div id="pedals">
+    <div class="pedal" id="brake"><b>▼</b>브레이크</div>
+    <div class="pedal" id="gas"><b>▲</b>가속</div>
+  </div>
+</div>
+
+<div id="dash" class="glass">
+  <div style="display:flex;flex-direction:column;align-items:center">
+    <div class="gauge">
+      <svg viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="7" stroke-linecap="round" stroke-dasharray="235.6 314.2"/>
+        <circle id="arc" cx="60" cy="60" r="50" fill="none" stroke="url(#g)" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 314.2"/>
+        <defs><linearGradient id="g"><stop offset="0" stop-color="#3fd9b8"/><stop offset="1" stop-color="#b9fff0"/></linearGradient></defs>
+      </svg>
+      <div class="num"><b id="spd">0</b><small>km/h</small></div>
+    </div>
+    <div class="gear"><span id="gP" class="on">P</span><span id="gR">R</span><span id="gN">N</span><span id="gD">D</span></div>
+  </div>
+  <div class="mid">
+    <div class="bat"><span>🔋</span><div class="bar"><i id="batBar"></i></div><span id="batTxt">100% · 480km</span></div>
+    <div class="row">
+      <button id="autoBtn">🐾 자율주행</button>
+      <button id="camBtn">📷 추적 시점</button>
+      <button id="nightBtn">☀️ 낮</button>
+      <button id="qBtn">✨ 고화질</button>
+    </div>
+  </div>
+  <div class="colors"><div>털 색</div><div class="sw" id="sw"></div></div>
+  <canvas id="map" width="224" height="224"></canvas>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* =========================================================
+   렌더러 · 장면
+   ========================================================= */
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.domElement.id = 'gl';
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.85;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color(0xcfe3f3), NIGHT = new THREE.Color(0x070a14);
+scene.fog = new THREE.Fog(HORIZON.clone(), 260, 2300);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
+
+// 하늘 (그라데이션 + 태양 빛무리)
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(60), THREE.MathUtils.degToRad(145));
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { zenith: { value: new THREE.Color(0x2f6fc4) }, horizon: { value: new THREE.Color(0xcfe3f3) }, sunDir: { value: sunDir } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = normalize((modelMatrix * vec4(position,1.0)).xyz - cameraPosition); vec4 p = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
+  fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sunDir; varying vec3 vDir;
+    void main(){ vec3 d = normalize(vDir); float h = max(d.y, 0.0);
+      vec3 col = mix(horizon, zenith, pow(h, 0.55));
+      float s = max(dot(d, sunDir), 0.0);
+      col += vec3(1.0, 0.92, 0.78) * (pow(s, 900.0) * 18.0 + pow(s, 24.0) * 0.35);
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), skyMat);
+sky.frustumCulled = false; sky.renderOrder = -1;
+scene.add(sky);
+
+// 하늘을 반사 환경으로 사용 → 차 도장에 하늘이 비침
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMat));
+const groundEnv = new THREE.Mesh(new THREE.CircleGeometry(49, 32), new THREE.MeshBasicMaterial({ color: 0x45583a }));
+groundEnv.rotation.x = -Math.PI / 2; groundEnv.position.y = -1.5; envScene.add(groundEnv);
+scene.environment = pmrem.fromScene(envScene, 0).texture;
+
+// 별 (밤)
+const starGeo = new THREE.BufferGeometry();
+const sp = [];
+for (let i = 0; i < 2500; i++) {
+  const v = new THREE.Vector3().randomDirection(); if (v.y < 0.05) v.y = Math.abs(v.y) + 0.05;
+  v.multiplyScalar(2500); sp.push(v.x, v.y, v.z);
+}
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+stars.visible = false; scene.add(stars);
+
+// 조명
+const hemi = new THREE.HemisphereLight(0xdbeaff, 0x4d5e3a, 0.55);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 260 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+
+/* =========================================================
+   절차적 텍스처
+   ========================================================= */
+function canvasTex(w, h, draw, repeat = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function noise(ctx, w, h, n, alpha, light) {
+  for (let i = 0; i < n; i++) {
+    const v = light ? 255 : 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},${Math.random() * alpha})`;
+    const s = Math.random() * 2 + 0.5;
+    ctx.fillRect(Math.random() * w, Math.random() * h, s, s);
+  }
+}
+
+// 도로: 가로 = 도로 폭, 세로 = 진행 방향 (12m 반복)
+const roadTex = canvasTex(512, 1024, (c, w, h) => {
+  c.fillStyle = '#3a3c42'; c.fillRect(0, 0, w, h);
+  noise(c, w, h, 60000, 0.25, false); noise(c, w, h, 40000, 0.12, true);
+  // 바퀴 자국 (살짝 어둡게)
+  [0.27, 0.36, 0.64, 0.73].forEach(x => {
+    const g = c.createLinearGradient(x * w - 20, 0, x * w + 20, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.5, 'rgba(0,0,0,.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(x * w - 20, 0, 40, h);
+  });
+  c.fillStyle = '#f1f1ee';
+  c.fillRect(w * 0.045, 0, w * 0.022, h); c.fillRect(w * 0.933, 0, w * 0.022, h);
+  c.fillStyle = '#f2c94c';
+  c.fillRect(w * 0.488, 0, w * 0.024, h * 0.5);
+});
+const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0 });
+
+const curbTex = canvasTex(64, 256, (c, w, h) => {
+  c.fillStyle = '#d9362f'; c.fillRect(0, 0, w, h / 2);
+  c.fillStyle = '#f4f4f0'; c.fillRect(0, h / 2, w, h / 2);
+  noise(c, w, h, 2000, 0.15, false);
+});
+const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.7 });
+
+const grassTex = canvasTex(1024, 1024, (c, w, h) => {
+  c.fillStyle = '#557f37'; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {        // 큰 얼룩
+    const x = Math.random() * w, y = Math.random() * h, r = 30 + Math.random() * 120;
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const tone = Math.random() < 0.5 ? '72,110,44' : '98,140,58';
+    g.addColorStop(0, `rgba(${tone},.35)`); g.addColorStop(1, `rgba(${tone},0)`);
+    c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 90000; i++) {      // 풀잎
+    const g = 90 + Math.random() * 80;
+    c.fillStyle = `rgba(${g * 0.55},${g},${g * 0.35},${0.25 + Math.random() * 0.35})`;
+    c.fillRect(Math.random() * w, Math.random() * h, 1, 2 + Math.random() * 3);
+  }
+});
+grassTex.repeat.set(220, 220);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000),
+  new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+/* =========================================================
+   트랙 (부드러운 곡선 서킷)
+   ========================================================= */
+const ROAD_HW = 6.5;
+const ctrl = [[0, -150], [95, -140], [165, -75], [150, 10], [185, 95], [110, 165], [20, 120], [-55, 165], [-150, 120], [-170, 20], [-120, -90]]
+  .map(([x, z]) => new THREE.Vector3(x, 0, z));
+const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal');
+const N = 1400;
+const P = curve.getSpacedPoints(N).slice(0, N);
+const T = P.map((p, i) => P[(i + 1) % N].clone().sub(P[(i - 1 + N) % N]).normalize());
+const S = T.map(t => new THREE.Vector3(-t.z, 0, t.x));   // 진행 방향의 옆 벡터
+const trackLen = curve.getLength();
+const segLen = trackLen / N;
+
+function ribbon(o1, o2, y, mat, tileLen) {
+  const tiles = Math.round(trackLen / tileLen);
+  const pos = [], uv = [], nor = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const k = i % N, v = (i / N) * tiles;
+    const a = P[k].clone().addScaledVector(S[k], o1), b = P[k].clone().addScaledVector(S[k], o2);
+    pos.push(a.x, y, a.z, b.x, y, b.z); uv.push(0, v, 1, v); nor.push(0, 1, 0, 0, 1, 0);
+    if (i < N) { const j = i * 2; idx.push(j, j + 2, j + 1, j + 1, j + 2, j + 3); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
+  mat.side = THREE.DoubleSide; scene.add(m); return m;
+}
+ribbon(-ROAD_HW, ROAD_HW, 0.02, roadMat, 12);
+ribbon(ROAD_HW, ROAD_HW + 1.1, 0.035, curbMat, 3);
+ribbon(-ROAD_HW - 1.1, -ROAD_HW, 0.035, curbMat.clone(), 3);
+const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x8b8571, roughness: 1 });
+ribbon(ROAD_HW + 1.1, ROAD_HW + 2.6, 0.012, shoulderMat, 10);
+ribbon(-ROAD_HW - 2.6, -ROAD_HW - 1.1, 0.012, shoulderMat, 10);
+
+function distToTrack(x, z, step = 6) {
+  let best = 1e9;
+  for (let i = 0; i < N; i += step) { const dx = P[i].x - x, dz = P[i].z - z; const d = dx * dx + dz * dz; if (d < best) best = d; }
+  return Math.sqrt(best);
+}
+
+/* =========================================================
+   풍경: 나무 · 바위 · 산 · 가로등
+   ========================================================= */
+const dummy = new THREE.Object3D();
+const treeSpots = [];
+while (treeSpots.length < 520) {
+  const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 520;
+  const x = Math.cos(a) * r, z = Math.sin(a) * r;
+  if (distToTrack(x, z) > 13) treeSpots.push([x, z]);
+}
+const pines = treeSpots.filter((_, i) => i % 3 !== 0), rounds = treeSpots.filter((_, i) => i % 3 === 0);
+
+function instanced(geo, mat, list, place) {
+  const im = new THREE.InstancedMesh(geo, mat, list.length);
+  im.castShadow = true; im.receiveShadow = true;
+  const col = new THREE.Color();
+  list.forEach((p, i) => { place(dummy, p, i, col); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); im.setColorAt(i, col); });
+  scene.add(im); return im;
+}
+const scl = treeSpots.map(() => 0.8 + Math.random() * 0.9);
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true, envMapIntensity: 0.35 });
+const pineS = pines.map(() => 0.8 + Math.random() * 1.0);
+instanced(new THREE.CylinderGeometry(0.22, 0.34, 2.4, 7).translate(0, 1.2, 0), trunkMat, pines,
+  (d, [x, z], i, c) => { d.position.set(x, 0, z); d.scale.setScalar(pineS[i]); d.rotation.set(0, i, 0); c.setHSL(0.07, 0.4, 0.22); });
+instanced(new THREE.ConeGeometry(2.3, 4.6, 8).translate(0, 4.0, 0), leafMat, pines,
+  (d, [x, z], i, c) => { d.position.set(x, 0, z); d.scale.setScalar(pineS[i]); d.rotation.set(0, i, 0); c.setHSL(0.31 + Math.random() * 0.05, 0.55, 0.13 + Math.random() * 0.05); });
+instanced(new THREE.ConeGeometry(1.7, 3.6, 8).translate(0, 6.4, 0), leafMat, pines,
+  (d, [x, z], i, c) => { d.position.set(x, 0, z); d.scale.setScalar(pineS[i]); d.rotation.set(0, i * 2, 0); c.setHSL(0.3 + Math.random() * 0.05, 0.55, 0.16 + Math.random() * 0.05); });
+const roundS = rounds.map(() => 0.9 + Math.random() * 0.8);
+instanced(new THREE.CylinderGeometry(0.25, 0.38, 3, 7).translate(0, 1.5, 0), trunkMat, rounds,
+  (d, [x, z], i, c) => { d.position.set(x, 0, z); d.scale.setScalar(roundS[i]); c.setHSL(0.07, 0.35, 0.25); });
+instanced(new THREE.IcosahedronGeometry(2.4, 1).translate(0, 4.6, 0), leafMat, rounds,
+  (d, [x, z], i, c) => { d.position.set(x, 0, z); d.scale.set(roundS[i], roundS[i] * 1.1, roundS[i]); d.rotation.set(i, i * 3, 0); c.setHSL(0.2 + Math.random() * 0.08, 0.6, 0.2 + Math.random() * 0.07); });
+
+// 바위
+const rocks = [];
+while (rocks.length < 90) { const x = (Math.random() - .5) * 700, z = (Math.random() - .5) * 700; if (distToTrack(x, z) > 11) rocks.push([x, z]); }
+instanced(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), rocks,
+  (d, [x, z], i, c) => { const s = 0.4 + Math.random() * 1.4; d.position.set(x, s * 0.3, z); d.scale.set(s * 1.3, s * 0.8, s); d.rotation.set(i, i * 2, i * 3); c.setHSL(0.1, 0.06, 0.45 + Math.random() * 0.15); });
+
+// 먼 산
+const mountainMat = new THREE.MeshStandardMaterial({ color: 0x4a6450, roughness: 1, flatShading: true, envMapIntensity: 0.4 });
+const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.8, flatShading: true });
+for (let i = 0; i < 46; i++) {
+  const a = (i / 46) * Math.PI * 2 + Math.random() * 0.1, r = 1250 + Math.random() * 450;
+  const h = 90 + Math.random() * 230, w = 230 + Math.random() * 220;
+  const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7, 1), mountainMat);
+  m.position.set(Math.cos(a) * r, h / 2 - 5, Math.sin(a) * r); m.rotation.y = Math.random() * 3; scene.add(m);
+  if (h > 240) {
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(w * 0.32, h * 0.3, 7, 1), snowMat);
+    cap.position.set(m.position.x, h - 5 - h * 0.15 + 2, m.position.z); cap.rotation.y = m.rotation.y; scene.add(cap);
+  }
+}
+
+// 가로등
+const lampLights = [];
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b3f46, metalness: 0.7, roughness: 0.35 });
+const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffd9a0, emissiveIntensity: 0 });
+for (let k = 0; k < 16; k++) {
+  const i = Math.floor((k / 16) * N), side = k % 2 ? 1 : -1;
+  const base = P[i].clone().addScaledVector(S[i], side * (ROAD_HW + 3.2));
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 7.5, 10), poleMat); pole.position.y = 3.75;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 2.2), poleMat); arm.position.set(0, 7.4, 1.0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.8), poleMat); head.position.set(0, 7.35, 2.0);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.6), bulbMat); bulb.position.set(0, 7.27, 2.0);
+  [pole, arm, head].forEach(m => { m.castShadow = true; g.add(m); }); g.add(bulb);
+  g.position.copy(base);
+  g.lookAt(P[i].x, 0, P[i].z);
+  scene.add(g);
+  const pl = new THREE.PointLight(0xffd6a0, 0, 32, 1.5);
+  pl.position.set(0, 7, 2.0); g.add(pl); lampLights.push(pl);
+}
+
+// 출발선 게이트
+{
+  const i = 0, g = new THREE.Group();
+  const gateMat = new THREE.MeshStandardMaterial({ color: 0x1b1e24, metalness: 0.6, roughness: 0.3 });
+  [-1, 1].forEach(s => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 0.5), gateMat); p.position.set(s * (ROAD_HW + 1.5), 3, 0); p.castShadow = true; g.add(p); });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HW * 2 + 3.5, 1.2, 0.5), gateMat); beam.position.y = 6.2; beam.castShadow = true; g.add(beam);
+  const sign = canvasTex(1024, 128, (c, w, h) => {
+    c.fillStyle = '#111419'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#6ff3d6'; c.font = 'bold 72px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('🐾  NYANG  CIRCUIT  🐾', w / 2, h / 2 + 4);
+  }, false);
+  const signM = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HW * 2 + 3, 1.0), new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.6 }));
+  signM.position.set(0, 6.2, 0.26); g.add(signM);
+  const s2 = signM.clone(); s2.rotation.y = Math.PI; s2.position.z = -0.26; g.add(s2);
+  const check = canvasTex(256, 32, (c, w, h) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#f5f5f5'; c.fillRect(x * 16, y * 16, 16, 16); } }, false);
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HW * 2, 1.2), new THREE.MeshStandardMaterial({ map: check, roughness: 0.8 }));
+  line.rotation.x = -Math.PI / 2; line.position.y = 0.03; line.receiveShadow = true; g.add(line);
+  g.position.copy(P[i]); g.lookAt(P[i].clone().add(T[i]));
+  scene.add(g);
+}
+
+/* =========================================================
+   고양이 전기차 · 곡면 차체 직접 조각
+   ========================================================= */
+const paint = new THREE.MeshPhysicalMaterial({ color: 0xefe3cf, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.2 });
+const gloss = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, metalness: 0.5, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03 });
+const glass = new THREE.MeshPhysicalMaterial({ color: 0x05070a, metalness: 0.1, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0, reflectivity: 1, envMapIntensity: 1.6 });
+const trim = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6, metalness: 0.2 });
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0xd8fff5, emissive: 0x6ff3d6, emissiveIntensity: 3.2 });
+const pupilMat = new THREE.MeshStandardMaterial({ color: 0x020a08, roughness: 0.2 });
+const tailMat = new THREE.MeshStandardMaterial({ color: 0xff2a4a, emissive: 0xff1040, emissiveIntensity: 3 });
+const pinkMat = new THREE.MeshPhysicalMaterial({ color: 0xffa2b6, roughness: 0.35, clearcoat: 1, emissive: 0xff7d99, emissiveIntensity: 0.15 });
+const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.92 });
+const rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1, roughness: 0.22 });
+const rimDark = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.9, roughness: 0.35 });
+const caliperMat = new THREE.MeshStandardMaterial({ color: 0x45dcbd, roughness: 0.35, metalness: 0.3 });
+const carMats = [paint, gloss, glass, rimMat, rimDark, pinkMat];
+
+const car = new THREE.Group();
+function add(geo, mat, parent = car) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; }
+const ss = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// 단면이 초타원(superellipse)인 매끈한 곡면을 길이 방향으로 쌓아 차체를 만듦
+function sculpt(zA, zB, nu, nv, prof) {
+  const pos = [], idx = [];
+  for (let i = 0; i <= nu; i++) {
+    const z = zA + (zB - zA) * (i / nu), p = prof(z);
+    const mid = (p.top + p.bot) / 2, hh = (p.top - p.bot) / 2;
+    for (let j = 0; j <= nv; j++) {
+      const t = -Math.PI / 2 + (j / nv) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+      pos.push(p.hw * Math.sign(c) * Math.pow(Math.abs(c), 2 / p.n), mid + hh * Math.sign(s) * Math.pow(Math.abs(s), 2 / p.n), z);
+    }
+  }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const a = i * (nv + 1) + j, b = a + nv + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const HALF_L = 2.36, WZ = [1.45, -1.45], WY = 0.4, WR = 0.4, ARCH = 0.5;
+
+function bodyProf(z) {
+  const zn = THREE.MathUtils.clamp(z / HALF_L, -1, 1);
+  const e = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(zn), 4)), 0.25);
+  let hw = 0.95 * e * (1 - 0.08 * Math.max(zn, 0) ** 2);
+  let top, bot = 0.27 + 0.26 * Math.abs(zn) ** 5;
+  if (z > 1.2) { const t = (z - 1.2) / (HALF_L - 1.2); top = 1.0 - 0.36 * t * t; }
+  else if (z < -1.85) { const t = (-1.85 - z) / (HALF_L - 1.85); top = 1.04 - 0.14 * t * t; }
+  else top = 1.0 + 0.04 * ss(1.2, -1.85, z);
+  for (const wz of WZ) {
+    const d = Math.abs(z - wz);
+    hw += 0.035 * Math.max(0, 1 - (d / 0.75) ** 2) * e;          // 펜더가 살짝 부풀어 오름
+    if (d < ARCH) bot = Math.max(bot, WY + Math.sqrt(ARCH * ARCH - d * d)); // 휠 아치
+  }
+  return { hw, top, bot, n: 3.0 };
+}
+function cabinProf(z) {
+  const c = -0.42, half = 1.6, zg = THREE.MathUtils.clamp((z - c) / half, -1, 1);
+  const hw = 0.74 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(zg), 5)), 0.2);
+  let top;
+  if (z > 0.12) { const t = (z - 0.12) / 1.06; top = 1.48 - 0.58 * Math.pow(t, 1.45); }
+  else if (z < -1.15) { const t = (-1.15 - z) / 0.87; top = 1.46 - 0.56 * Math.pow(t, 1.6); }
+  else top = 1.46 + 0.02 * ss(-1.15, 0.12, z);
+  return { hw, top, bot: 0.86, n: 2.5 };
+}
+add(sculpt(-HALF_L, HALF_L, 240, 72, bodyProf), paint);
+add(sculpt(-2.02, 1.18, 160, 64, cabinProf), glass);
+
+// 차체 표면 위의 점 찾기 (앞/뒤 방향으로 탐색)
+function surfZ(x, y, front) {
+  for (let k = 0; k <= 600; k++) {
+    const z = front ? HALF_L - k * 0.004 : -HALF_L + k * 0.004, p = bodyProf(z);
+    const mid = (p.top + p.bot) / 2, hh = (p.top - p.bot) / 2;
+    if (Math.abs(x) <= p.hw && Math.abs(y - mid) <= hh &&
+        Math.pow(Math.abs(x) / p.hw, p.n) + Math.pow(Math.abs(y - mid) / hh, p.n) <= 1) return z;
+  }
+  return 0;
+}
+function surfX(z, y) { const p = bodyProf(z), mid = (p.top + p.bot) / 2, hh = (p.top - p.bot) / 2; return p.hw * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(y - mid) / hh, p.n)), 1 / p.n); }
+function surfaceTube(pts, r, mat) { return add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, r, 10, false), mat); }
+
+// 하부 블랙 사이드 스커트
+[-1, 1].forEach(s => {
+  const pts = [];
+  for (let z = -1.0; z <= 1.0; z += 0.1) pts.push(new THREE.Vector3(s * (surfX(z, 0.36) - 0.01), 0.36, z));
+  surfaceTube(pts, 0.05, trim);
+});
+
+// 고양이 눈 헤드라이트 — 치켜 올라간 아몬드형 + 세로 동공
+const headSpots = [];
+[-1, 1].forEach(s => {
+  const x = s * 0.5, y = 0.73, z = surfZ(x, y, true);
+  const g = new THREE.Group(); g.position.set(x, y, z - 0.03);
+  g.rotation.set(-0.35, s * 0.55, s * 0.38);
+  car.add(g);
+  const lid = add(new THREE.SphereGeometry(0.2, 40, 20), gloss, g); lid.scale.set(1.62, 0.6, 0.3);
+  const eye = add(new THREE.SphereGeometry(0.2, 40, 20), eyeMat, g); eye.scale.set(1.45, 0.44, 0.34); eye.position.z = 0.012;
+  const pupil = add(new THREE.SphereGeometry(0.2, 24, 16), pupilMat, g); pupil.scale.set(0.16, 0.4, 0.3); pupil.position.z = 0.03;
+  const spot = new THREE.SpotLight(0xe8fff9, 0, 60, 0.42, 0.55, 1.3);
+  spot.position.set(x, y, z); spot.target.position.set(x * 2.5, 0, 16);
+  car.add(spot, spot.target); headSpots.push(spot);
+});
+
+// 분홍 코 + 수염 주간주행등
+{
+  const z = surfZ(0, 0.6, true);
+  const nose = add(new THREE.SphereGeometry(0.08, 24, 16), pinkMat); nose.scale.set(1.35, 0.85, 0.6); nose.position.set(0, 0.6, z - 0.005);
+  [-1, 1].forEach(s => [0, 1, 2].forEach(k => {
+    const pts = [];
+    for (let q = 0; q <= 8; q++) {
+      const x = s * (0.17 + q * 0.05), y = 0.585 - k * 0.042 + (k - 1) * q * 0.006;
+      pts.push(new THREE.Vector3(x, y, surfZ(x, y, true) + 0.008));
+    }
+    surfaceTube(pts, 0.011, eyeMat);
+  }));
+}
+
+// 보닛 위 고양이 귀 에어 인테이크
+[-1, 1].forEach(s => {
+  const sh = new THREE.Shape(); sh.moveTo(-0.2, 0); sh.quadraticCurveTo(-0.05, 0.36, 0.02, 0.38); sh.quadraticCurveTo(0.12, 0.2, 0.2, 0); sh.lineTo(-0.2, 0);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 5, curveSegments: 20 }); geo.translate(0, 0, -0.03);
+  const z = 1.48, x = s * 0.42, y = bodyProf(z).top - 0.04;
+  const ear = add(geo, gloss); ear.position.set(x, y, z); ear.rotation.set(-0.55, s * 0.25, s * -0.12);
+  const ish = new THREE.Shape(); ish.moveTo(-0.11, 0.04); ish.quadraticCurveTo(-0.02, 0.26, 0.02, 0.28); ish.quadraticCurveTo(0.08, 0.15, 0.11, 0.04); ish.lineTo(-0.11, 0.04);
+  const inner = add(new THREE.ShapeGeometry(ish, 16), pinkMat, ear); inner.position.z = 0.062;
+});
+
+// 사이드 미러 (카메라 포드)
+[-1, 1].forEach(s => {
+  const m = add(new THREE.SphereGeometry(0.1, 24, 16), paint); m.scale.set(1.0, 0.65, 1.5); m.position.set(s * 0.9, 1.1, 0.88);
+  const st = add(new THREE.BoxGeometry(0.14, 0.03, 0.05), gloss); st.position.set(s * 0.82, 1.07, 0.9);
+});
+
+// 플러시 도어 핸들
+[-1, 1].forEach(s => [0.25, -0.75].forEach(z => {
+  const h = add(new THREE.BoxGeometry(0.02, 0.03, 0.22), gloss); h.position.set(s * (surfX(z, 0.9) + 0.002), 0.9, z);
+}));
+
+// 리어 라이트바 (차체를 감싸며)
+{
+  const pts = [];
+  for (let q = 0; q <= 24; q++) { const x = -0.62 + q * (1.24 / 24), y = 0.86; pts.push(new THREE.Vector3(x, y, surfZ(x, y, false) - 0.01)); }
+  surfaceTube(pts, 0.028, tailMat);
+  const dpts = [];
+  for (let q = 0; q <= 16; q++) { const x = -0.55 + q * (1.1 / 16), y = 0.47; dpts.push(new THREE.Vector3(x, y, surfZ(x, y, false) - 0.01)); }
+  surfaceTube(dpts, 0.05, trim);  // 디퓨저
+}
+
+// 꼬리 스포일러 — 위로 말려 올라간 고양이 꼬리
+{
+  const zt = -2.05, yt = bodyProf(zt).top;
+  const c = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, yt - 0.02, zt + 0.15), new THREE.Vector3(0, yt + 0.05, zt - 0.18),
+    new THREE.Vector3(0, yt + 0.3, zt - 0.32), new THREE.Vector3(0, yt + 0.52, zt - 0.18),
+    new THREE.Vector3(0, yt + 0.58, zt + 0.05), new THREE.Vector3(0, yt + 0.5, zt + 0.2)]);
+  const radius = t => 0.055 * (1 - t * 0.4);
+  const tube = new THREE.TubeGeometry(c, 80, 1, 16, false);
+  // 끝으로 갈수록 가늘어지게
+  const pa = tube.attributes.position, tmp = new THREE.Vector3(), cp = new THREE.Vector3();
+  for (let i = 0; i <= 80; i++) {
+    const t = i / 80; c.getPointAt(t, cp);
+    for (let j = 0; j <= 16; j++) { const k = i * 17 + j; tmp.fromBufferAttribute(pa, k).sub(cp).multiplyScalar(radius(t)).add(cp); pa.setXYZ(k, tmp.x, tmp.y, tmp.z); }
+  }
+  tube.computeVertexNormals();
+  add(tube, gloss);
+  const tip = add(new THREE.SphereGeometry(0.036, 20, 16), pinkMat); tip.position.copy(c.getPointAt(1));
+  const wing = add(new THREE.BoxGeometry(1.25, 0.025, 0.2), gloss); wing.position.set(0, yt + 0.035, zt - 0.12); wing.rotation.x = 0.12;
+}
+
+// 바퀴 · 발바닥 휠
+const wheels = [];
+const tireGeo = new THREE.LatheGeometry([
+  [0.27, -0.13], [0.35, -0.135], [0.385, -0.12], [0.4, -0.08], [0.402, 0], [0.4, 0.08], [0.385, 0.12], [0.35, 0.135], [0.27, 0.13]
+].map(([r, y]) => new THREE.Vector2(r, y)), 72).rotateZ(Math.PI / 2);
+function makeWheel(x, z, front) {
+  const side = Math.sign(x);
+  const pivot = new THREE.Group(); pivot.position.set(x, WY, z); car.add(pivot);
+  const spin = new THREE.Group(); pivot.add(spin);
+  add(tireGeo, tireMat, spin);
+  const barrel = add(new THREE.CylinderGeometry(0.27, 0.27, 0.24, 48, 1, true).rotateZ(Math.PI / 2), rimDark, spin);
+  const face = add(new THREE.CylinderGeometry(0.27, 0.27, 0.02, 48).rotateZ(Math.PI / 2), rimDark, spin); face.position.x = side * 0.07;
+  for (let k = 0; k < 5; k++) {          // 스포크 5개
+    const sp = add(new THREE.BoxGeometry(0.035, 0.24, 0.06), rimMat, spin);
+    const a = (k / 5) * Math.PI * 2; sp.position.set(side * 0.09, Math.cos(a) * 0.13, Math.sin(a) * 0.13); sp.rotation.x = -a;
+  }
+  const lip = add(new THREE.TorusGeometry(0.265, 0.012, 8, 64).rotateY(Math.PI / 2), rimMat, spin); lip.position.x = side * 0.1;
+  // 가운데 발바닥 캡
+  const pad = add(new THREE.SphereGeometry(0.055, 20, 12), pinkMat, spin); pad.scale.set(0.35, 0.85, 1.05); pad.position.set(side * 0.11, -0.02, 0);
+  [[-0.055, 0.045], [-0.02, 0.075], [0.02, 0.075], [0.055, 0.045]].forEach(([dz, dy]) => {
+    const toe = add(new THREE.SphereGeometry(0.022, 14, 10), pinkMat, spin); toe.scale.set(0.5, 1, 1); toe.position.set(side * 0.11, dy, dz);
+  });
+  const cal = add(new THREE.BoxGeometry(0.06, 0.16, 0.1), caliperMat, pivot); cal.position.set(side * 0.03, 0.17, -0.1);
+  wheels.push({ pivot, spin, front });
+}
+WZ.forEach(z => [-1, 1].forEach(s => makeWheel(s * 0.79, z, z > 0)));
+
+// 바닥 접지 그림자 (차가 붕 떠 보이지 않게)
+{
+  const tex = canvasTex(128, 256, (c, w, h) => {
+    const g = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
+    g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(0.7, 'rgba(0,0,0,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.save(); c.scale(1, h / w); c.fillStyle = g; c.fillRect(0, 0, w, w); c.restore();
+  }, false);
+  tex.colorSpace = THREE.NoColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 5.4), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: tex, transparent: true, depthWrite: false, opacity: 0.9 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.045; m.renderOrder = 1; car.add(m);
+}
+
+const cockpit = new THREE.Object3D(); cockpit.position.set(-0.36, 1.22, -0.25); car.add(cockpit);
+scene.add(car);
+
+/* =========================================================
+   후처리 (빛 번짐 + 안티에일리어싱)
+   ========================================================= */
+let composer, bloom, smaa, quality = 'high';
+function buildComposer() {
+  const pr = quality === 'high' ? Math.min(devicePixelRatio, 2) : 1;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(innerWidth, innerHeight);
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.5, 1.6);
+  bloom.enabled = quality === 'high';
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  smaa = new SMAAPass(innerWidth * pr, innerHeight * pr);
+  composer.addPass(smaa);
+  sun.shadow.mapSize.set(quality === 'high' ? 4096 : 1024, quality === 'high' ? 4096 : 1024);
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+}
+buildComposer();
+
+/* =========================================================
+   UI
+   ========================================================= */
+const furs = [['크림', 0xefe3cf], ['치즈', 0xe9973f], ['고등어', 0x7b828c], ['턱시도', 0x18191d], ['러시안블루', 0x6c84a6], ['스노우', 0xf6f7f8]];
+const swEl = document.getElementById('sw');
+furs.forEach(([name, c], i) => {
+  const d = document.createElement('div'); d.title = name; d.className = i ? '' : 'on';
+  d.style.background = '#' + c.toString(16).padStart(6, '0');
+  d.onclick = () => { paint.color.setHex(c); swEl.querySelectorAll('div').forEach(e => e.className = ''); d.className = 'on'; toast(`털 색: ${name}`); };
+  swEl.appendChild(d);
+});
+const toastEl = document.getElementById('toast'); let toastT;
+function toast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => toastEl.style.opacity = 0, 1400); }
+
+const keys = {};
+let autopilot = false, camMode = 0, night = false;
+const camNames = ['📷 추적 시점', '📷 운전석', '📷 시네마', '📷 위에서'];
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); if (k.startsWith('arrow') || k === ' ') e.preventDefault();
+  if (keys[k]) return; keys[k] = true;
+  if (k === 'c') toggleCam(); if (k === 'p') toggleAuto(); if (k === 'n') toggleNight();
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
+// ---- 스마트폰 터치 조작 ----
+const isTouch = matchMedia('(hover: none), (pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+if (isTouch) document.body.classList.add('touch');
+addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+['contextmenu', 'gesturestart', 'dblclick'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+document.addEventListener('touchmove', e => { if (e.target.closest('#touch, canvas')) e.preventDefault(); }, { passive: false });
+
+// 핸들: 동그란 패드를 좌우로 끌면 그만큼 꺾임 (아날로그)
+let touchSteer = null;
+{
+  const pad = document.getElementById('steer'), knob = document.getElementById('knob');
+  let id = null;
+  const move = e => {
+    const r = pad.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2);
+    const lim = r.width * 0.36, cx = THREE.MathUtils.clamp(dx, -lim, lim);
+    touchSteer = -cx / lim;
+    knob.style.transform = `translateX(${cx}px) rotate(${cx * 0.6}deg)`;
+  };
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; pad.setPointerCapture(id); knob.classList.add('drag'); move(e); });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; touchSteer = null; knob.classList.remove('drag'); knob.style.transform = ''; };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+}
+// 페달: 누르고 있는 동안 작동 (두 손가락 동시 사용 가능)
+[['gas', 'w'], ['brake', 's']].forEach(([elId, k]) => {
+  const el = document.getElementById(elId);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); keys[k] = true; el.classList.add('down'); if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {} });
+  const up = e => { keys[k] = false; el.classList.remove('down'); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+});
+const $ = id => document.getElementById(id);
+function toggleAuto() { autopilot = !autopilot; $('autoBtn').classList.toggle('on', autopilot); toast(autopilot ? '🐾 자율주행을 시작합니다' : '자율주행 해제 · 직접 운전'); }
+function toggleCam() { camMode = (camMode + 1) % camNames.length; $('camBtn').textContent = camNames[camMode]; }
+function toggleNight() {
+  night = !night;
+  $('nightBtn').textContent = night ? '🌙 밤' : '☀️ 낮';
+  sky.visible = !night; stars.visible = night;
+  scene.background = night ? NIGHT.clone() : null;
+  scene.fog.color.copy(night ? NIGHT : HORIZON); scene.fog.near = night ? 40 : 260; scene.fog.far = night ? 650 : 2300;
+  sun.intensity = night ? 0.25 : 2.6; sun.color.set(night ? 0x8fa8ff : 0xfff1dc);
+  hemi.intensity = night ? 0.06 : 0.55;
+  carMats.forEach(m => m.envMapIntensity = night ? 0.12 : (m === glass ? 1.6 : 1.2));
+  [roadMat, curbMat, leafMat, trunkMat, mountainMat, ground.material, poleMat].forEach(m => { m.envMapIntensity = night ? 0.05 : (m === leafMat ? 0.35 : 1); });
+  bulbMat.emissiveIntensity = night ? 6 : 0;
+  lampLights.forEach(l => l.intensity = night ? 60 : 0);
+  headSpots.forEach(h => h.intensity = night ? 160 : 0);
+  eyeMat.emissiveIntensity = night ? 6 : 3.2;
+  bloom.strength = night ? 0.9 : 0.4; bloom.threshold = night ? 1.0 : 1.6;
+}
+function toggleQuality() { quality = quality === 'high' ? 'low' : 'high'; $('qBtn').textContent = quality === 'high' ? '✨ 고화질' : '⚡ 빠르게'; buildComposer(); }
+$('autoBtn').onclick = toggleAuto; $('camBtn').onclick = toggleCam; $('nightBtn').onclick = toggleNight; $('qBtn').onclick = toggleQuality;
+
+/* =========================================================
+   주행 물리 + 자율주행
+   ========================================================= */
+let speed = 0, steer = 0, battery = 100;
+const MAX = 46;                            // m/s ≈ 165 km/h
+let heading = Math.atan2(T[0].x, T[0].z);
+car.position.copy(P[8]).addScaledVector(S[8], -3);
+let nearIdx = 8;
+
+function nearest() {
+  let best = 1e9, bi = nearIdx;
+  for (let k = -40; k <= 40; k++) {
+    const i = (nearIdx + k + N) % N, dx = P[i].x - car.position.x, dz = P[i].z - car.position.z, d = dx * dx + dz * dz;
+    if (d < best) { best = d; bi = i; }
+  }
+  if (best > 400) {               // 트랙에서 멀리 벗어났으면 전체 검색
+    for (let i = 0; i < N; i++) { const dx = P[i].x - car.position.x, dz = P[i].z - car.position.z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+  }
+  nearIdx = bi; return Math.sqrt(best);
+}
+
+function update(dt) {
+  const off = nearest();
+  let throttle = 0, steerIn = 0;
+  if (autopilot) {
+    const look = Math.round((7 + Math.abs(speed) * 0.42) / segLen);
+    const ti = (nearIdx + look) % N;
+    const tgt = P[ti].clone().addScaledVector(S[ti], -2.8);        // 오른쪽 차선 유지
+    const desired = Math.atan2(tgt.x - car.position.x, tgt.z - car.position.z);
+    const diff = Math.atan2(Math.sin(desired - heading), Math.cos(desired - heading));
+    steerIn = THREE.MathUtils.clamp(diff * 3.2, -1, 1);
+    const a = T[nearIdx], b = T[(nearIdx + Math.round(45 / segLen)) % N];
+    const bend = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+    const target = THREE.MathUtils.clamp(34 - bend * 32, 13, 34);
+    throttle = speed < target - 1 ? 1 : speed > target + 1.5 ? -0.6 : 0.15;
+    if (keys['s'] || keys['arrowdown'] || keys['a'] || keys['d'] || keys['arrowleft'] || keys['arrowright'] || (touchSteer !== null && Math.abs(touchSteer) > 0.3)) toggleAuto();
+  } else {
+    if (keys['w'] || keys['arrowup']) throttle = 1;
+    if (keys['s'] || keys['arrowdown']) throttle = -1;
+    if (keys['a'] || keys['arrowleft']) steerIn += 1;
+    if (keys['d'] || keys['arrowright']) steerIn -= 1;
+    if (touchSteer !== null) steerIn = touchSteer;
+  }
+  if (battery <= 0) throttle = Math.min(throttle, 0);
+
+  const accel = throttle > 0 ? 13 * (1 - speed / (MAX * 1.15)) : (speed > 0.5 ? 24 : 9);
+  speed += throttle * accel * dt;
+  const offroad = off > ROAD_HW + 2.6;
+  speed -= speed * (0.12 + (offroad ? 0.9 : 0)) * dt + Math.sign(speed) * 0.5 * dt;
+  if (Math.abs(speed) < 0.08 && throttle === 0) speed = 0;
+  speed = THREE.MathUtils.clamp(speed, -9, MAX);
+
+  const maxSteer = 0.55 / (1 + Math.abs(speed) * 0.045);           // 고속일수록 핸들이 덜 꺾임
+  steer += (steerIn * maxSteer - steer) * Math.min(dt * 7, 1);
+  heading += (speed / 2.9) * Math.tan(steer) * dt;
+  car.position.x += Math.sin(heading) * speed * dt;
+  car.position.z += Math.cos(heading) * speed * dt;
+  car.position.x = THREE.MathUtils.clamp(car.position.x, -900, 900);
+  car.position.z = THREE.MathUtils.clamp(car.position.z, -900, 900);
+
+  car.rotation.y = heading;
+  const lat = speed * speed * Math.tan(steer) / 2.9;              // 횡가속도 → 차체 롤
+  car.rotation.z += (THREE.MathUtils.clamp(-lat * 0.004, -0.05, 0.05) - car.rotation.z) * Math.min(dt * 5, 1);
+  car.rotation.x += (-throttle * 0.012 - car.rotation.x) * Math.min(dt * 5, 1);
+  car.position.y = offroad ? Math.sin(performance.now() * 0.05) * 0.01 * Math.min(Math.abs(speed), 5) : 0;
+
+  wheels.forEach(w => { w.spin.rotation.x += speed * dt / WR; if (w.front) w.pivot.rotation.y = steer; });
+
+  battery = Math.max(0, battery - Math.max(0, throttle) * Math.abs(speed) * dt * 0.0035 - Math.abs(speed) * dt * 0.0008);
+  if (throttle < 0 && speed > 1) battery = Math.min(100, battery + speed * dt * 0.0025);   // 회생제동
+  tailMat.emissiveIntensity = (throttle < 0 && speed > 0.5) ? 9 : (night ? 4 : 3);
+  return throttle;
+}
+
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+let cineT = 0;
+function updateCamera(dt) {
+  const fwd = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
+  const k = 1 - Math.exp(-dt * 5);
+  if (camMode === 0) {
+    const dist = 7.2 + Math.abs(speed) * 0.05;
+    const want = car.position.clone().addScaledVector(fwd, -dist).add(new THREE.Vector3(0, 2.4, 0));
+    camPos.lerp(want, k);
+    camLook.lerp(car.position.clone().addScaledVector(fwd, 3).add(new THREE.Vector3(0, 0.9, 0)), Math.min(1, k * 2));
+    camera.fov = 55 + Math.abs(speed) * 0.25;
+  } else if (camMode === 1) {
+    cockpit.getWorldPosition(camPos);
+    camLook.copy(camPos).addScaledVector(fwd, 20).add(new THREE.Vector3(0, -0.8, 0));
+    camera.fov = 68;
+  } else if (camMode === 2) {
+    cineT += dt * 0.25;
+    const want = car.position.clone().add(new THREE.Vector3(Math.cos(cineT) * 6.5, 1.1 + Math.sin(cineT * 0.7) * 0.4, Math.sin(cineT) * 6.5));
+    camPos.lerp(want, k);
+    camLook.copy(car.position).add(new THREE.Vector3(0, 0.7, 0));
+    camera.fov = 40;
+  } else {
+    camPos.lerp(car.position.clone().add(new THREE.Vector3(0, 55, -0.01)), k);
+    camLook.copy(car.position);
+    camera.fov = 50;
+  }
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+  camera.updateProjectionMatrix();
+}
+
+// 미니맵
+const mapCtx = $('map').getContext('2d');
+let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+P.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); });
+const mScale = 190 / Math.max(maxX - minX, maxZ - minZ), mcx = (minX + maxX) / 2, mcz = (minZ + maxZ) / 2;
+const mp = (x, z) => [112 + (x - mcx) * mScale, 112 + (z - mcz) * mScale];
+function drawMap() {
+  const c = mapCtx; c.clearRect(0, 0, 224, 224);
+  c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 12;
+  c.beginPath(); P.forEach((p, i) => { const [x, y] = mp(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2; c.stroke();
+  const [x, y] = mp(car.position.x, car.position.z);
+  c.save(); c.translate(x, y); c.rotate(Math.atan2(Math.cos(heading), Math.sin(heading)));
+  c.fillStyle = '#6ff3d6'; c.shadowColor = '#6ff3d6'; c.shadowBlur = 10;
+  c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, 7); c.lineTo(-3, 0); c.lineTo(-7, -7); c.closePath(); c.fill(); c.restore();
+}
+
+function updateDash(throttle) {
+  const kmh = Math.round(Math.abs(speed) * 3.6);
+  $('spd').textContent = kmh;
+  $('arc').setAttribute('stroke-dasharray', `${(Math.min(kmh, 180) / 180) * 235.6} 314.2`);
+  const g = speed > 0.3 ? 'D' : speed < -0.3 ? 'R' : (throttle ? 'N' : 'P');
+  ['P', 'R', 'N', 'D'].forEach(k => $('g' + k).classList.toggle('on', k === g));
+  $('batBar').style.width = battery + '%';
+  $('batTxt').textContent = `${battery.toFixed(0)}% · ${Math.round(battery * 4.8)}km` + (battery <= 0 ? ' · 충전 필요' : '');
+  drawMap();
+}
+
+/* =========================================================
+   루프
+   ========================================================= */
+const clock = new THREE.Clock();
+camPos.copy(car.position).add(new THREE.Vector3(-6, 2.5, -6));
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const thr = update(dt);
+  updateCamera(dt);
+  sun.position.copy(car.position).addScaledVector(sunDir, 120);
+  sun.target.position.copy(car.position);
+    updateDash(thr);
+  composer.render();
+  requestAnimationFrame(loop);
+}
+loop();
+setTimeout(() => { $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 700); }, 300);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+window.__sim = { get touchSteer() { return touchSteer; }, setCam: m => { camMode = m; }, toggleNight, toggleAuto, car, get speed() { return speed; } };
+</script>
+</body>
+</html>
